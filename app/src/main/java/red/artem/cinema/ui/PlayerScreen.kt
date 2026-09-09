@@ -106,13 +106,16 @@ fun PlayerScreen(
     api: CinemaApi,
     filename: String,
     title: String,
+    folder: String = "",
     resumeMs: Long,
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
     val activity = context as? Activity
     val saveScope = remember { CoroutineScope(SupervisorJob() + Dispatchers.IO) }
-    val releaseScope = remember { CoroutineScope(SupervisorJob()) } // главный поток — media3 не потокобезопасен
+    // media3 привязан к главному потоку: pause/release только через Main.
+    // UI успевает уйти, т.к. вызов отложен на 100мс.
+    val releaseScope = remember { CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate) }
     val mediaId = filename
 
     var disposed by remember { mutableStateOf(false) }
@@ -131,10 +134,10 @@ fun PlayerScreen(
     var speed by remember { mutableFloatStateOf(1f) }
     var seekWidth by remember { mutableIntStateOf(0) }
 
-    // обложка/автор из API
-    LaunchedEffect(api, filename) {
+    // обложка/автор из API (ищем в той же папке — иначе постер пустой и прогресс не найдёт)
+    LaunchedEffect(api, filename, folder) {
         try {
-            val item = api.movies().firstOrNull { it.filename == filename }
+            val item = api.movies(folder).firstOrNull { it.filename == filename }
             poster = item?.poster?.takeIf { it.startsWith("http") }
             uploader = item?.uploader
         } catch (_: Exception) {
@@ -352,6 +355,8 @@ fun PlayerScreen(
 
     val frac: Float = if (durationMs > 0) (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f
 
+    var lastSeekAt by remember { mutableLongStateOf(0L) }
+
     // ================= ПРОГРЕСС-БАР =================
     @Composable
     fun ProgressBar() {
@@ -363,7 +368,13 @@ fun PlayerScreen(
                 .pointerInput(Unit) {
                     detectTapGestures { p -> seekAt(p.x) }
                     detectDragGestures { change, _ ->
-                        seekAt(change.position.x)
+                        // троттлинг: не спамим seekTo на каждый пиксель драга,
+                        // иначе забиваем IPC и Range-запросами сервер -> фризы
+                        val now = System.currentTimeMillis()
+                        if (now - lastSeekAt > 250L) {
+                            lastSeekAt = now
+                            seekAt(change.position.x)
+                        }
                     }
                 },
             contentAlignment = Alignment.CenterStart,
@@ -382,13 +393,20 @@ fun PlayerScreen(
                     .clip(RoundedCornerShape(2.dp))
                     .background(Accent),
             )
+            // кружок на конце заполнения — прижат через fillMaxWidth(frac), без ручных px
             Box(
-                Modifier
-                    .padding(start = (seekWidth * frac).toInt().dp)
-                    .size(14.dp)
-                    .clip(CircleShape)
-                    .background(Color.White),
-            )
+                modifier = Modifier
+                    .fillMaxWidth(frac)
+                    .height(4.dp),
+                contentAlignment = Alignment.CenterEnd,
+            ) {
+                Box(
+                    Modifier
+                        .size(14.dp)
+                        .clip(CircleShape)
+                        .background(Color.White),
+                )
+            }
         }
     }
 

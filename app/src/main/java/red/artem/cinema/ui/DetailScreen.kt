@@ -55,12 +55,13 @@ fun DetailScreen(
     server: String,
     filename: String,
     title: String,
+    folder: String,
 ) {
     var item by remember { mutableStateOf<MovieItem?>(null) }
 
     LaunchedEffect(filename, api) {
         try {
-            val list = api.movies()
+            val list = api.movies(folder)
             item = list.firstOrNull { it.filename == filename }
                 ?: list.firstOrNull { it.id == filename }
         } catch (_: Exception) {
@@ -130,6 +131,7 @@ fun DetailScreen(
                         "player?server=${CinemaApi.enc(server)}" +
                             "&filename=${CinemaApi.enc(filename)}" +
                             "&title=${CinemaApi.enc(title)}" +
+                            "&folder=${CinemaApi.enc(folder)}" +
                             "&resume=$resume"
                     )
                 },

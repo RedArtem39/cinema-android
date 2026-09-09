@@ -139,7 +139,8 @@ fun LibraryScreen(
                             nav.navigate(
                                 "detail?server=${CinemaApi.enc(server)}" +
                                     "&filename=${CinemaApi.enc(item.filename)}" +
-                                    "&title=${CinemaApi.enc(item.title)}"
+                                    "&title=${CinemaApi.enc(item.title)}" +
+                                    "&folder=${CinemaApi.enc(folder)}"
                             )
                         }
                     }

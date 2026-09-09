@@ -68,11 +68,12 @@ fun App() {
                 )
             }
             composable(
-                "detail?server={server}&filename={filename}&title={title}",
+                "detail?server={server}&filename={filename}&title={title}&folder={folder}",
                 arguments = listOf(
                     navArgument("server") { type = NavType.StringType; defaultValue = "" },
                     navArgument("filename") { type = NavType.StringType; defaultValue = "" },
                     navArgument("title") { type = NavType.StringType; defaultValue = "" },
+                    navArgument("folder") { type = NavType.StringType; defaultValue = "" },
                 )
             ) { backStack ->
                 val server = backStack.arguments?.getString("server").orEmpty()
@@ -82,14 +83,16 @@ fun App() {
                     server = server,
                     filename = backStack.arguments?.getString("filename").orEmpty(),
                     title = backStack.arguments?.getString("title").orEmpty(),
+                    folder = backStack.arguments?.getString("folder").orEmpty(),
                 )
             }
             composable(
-                "player?server={server}&filename={filename}&title={title}&resume={resume}",
+                "player?server={server}&filename={filename}&title={title}&folder={folder}&resume={resume}",
                 arguments = listOf(
                     navArgument("server") { type = NavType.StringType; defaultValue = "" },
                     navArgument("filename") { type = NavType.StringType; defaultValue = "" },
                     navArgument("title") { type = NavType.StringType; defaultValue = "" },
+                    navArgument("folder") { type = NavType.StringType; defaultValue = "" },
                     navArgument("resume") { type = NavType.StringType; defaultValue = "0" },
                 )
             ) { backStack ->
@@ -98,6 +101,7 @@ fun App() {
                     api = api,
                     filename = backStack.arguments?.getString("filename").orEmpty(),
                     title = backStack.arguments?.getString("title").orEmpty(),
+                    folder = backStack.arguments?.getString("folder").orEmpty(),
                     resumeMs = (backStack.arguments?.getString("resume")?.toLongOrNull() ?: 0L),
                     onBack = { nav.popBackStack() },
                 )

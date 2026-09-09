@@ -16,10 +16,19 @@ class CinemaApi(private val base: String) {
 
     private val json = Json { ignoreUnknownKeys = true }
 
-    private val client = OkHttpClient.Builder()
-        .connectTimeout(10, TimeUnit.SECONDS)
-        .readTimeout(30, TimeUnit.SECONDS)
-        .build()
+    companion object {
+        /** один общий HTTP-клиент на все экраны — без лишних пулов потоков */
+        private val shared = OkHttpClient.Builder()
+            .connectTimeout(8, TimeUnit.SECONDS)
+            .readTimeout(30, TimeUnit.SECONDS)
+            .callTimeout(20, TimeUnit.SECONDS)
+            .build()
+
+        fun enc(s: String): String =
+            URLEncoder.encode(s, "UTF-8").replace("+", "%20")
+    }
+
+    private val client = shared
 
     private fun url(path: String) =
         base.trimEnd('/') + path
@@ -49,9 +58,4 @@ class CinemaApi(private val base: String) {
 
     /** Готовый URL стрима для ExoPlayer (Range-запросы поддерживаются сервером). */
     fun streamUrl(filename: String): String = url("/api/stream/" + enc(filename))
-
-    companion object {
-        fun enc(s: String): String =
-            URLEncoder.encode(s, "UTF-8").replace("+", "%20")
-    }
 }
