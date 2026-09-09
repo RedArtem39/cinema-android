@@ -86,6 +86,8 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import red.artem.cinema.PlaybackService
 import red.artem.cinema.data.CinemaApi
+import red.artem.cinema.i18n.Lang
+import red.artem.cinema.i18n.tr
 import red.artem.cinema.ui.theme.Accent
 
 /** формат как на сайте: 0:14 / 2:55 */
@@ -108,6 +110,7 @@ fun PlayerScreen(
     title: String,
     folder: String = "",
     resumeMs: Long,
+    lang: Lang,
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -569,7 +572,7 @@ fun PlayerScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Filled.Headphones, null, tint = Accent, modifier = Modifier.size(14.dp))
                         Spacer(Modifier.width(5.dp))
-                        Text("Аудио режим", color = Color.White.copy(alpha = 0.45f), fontSize = 12.sp)
+                        Text(tr(lang, "audioMode"), color = Color.White.copy(alpha = 0.45f), fontSize = 12.sp)
                     }
                     Spacer(Modifier.weight(1f))
                     ControlBar()

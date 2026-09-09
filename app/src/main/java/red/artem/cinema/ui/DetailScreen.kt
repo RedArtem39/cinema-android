@@ -42,6 +42,8 @@ import androidx.navigation.NavHostController
 import coil.compose.AsyncImage
 import red.artem.cinema.data.CinemaApi
 import red.artem.cinema.data.MovieItem
+import red.artem.cinema.i18n.Lang
+import red.artem.cinema.i18n.tr
 import red.artem.cinema.ui.theme.Accent
 import red.artem.cinema.ui.theme.Bg
 import red.artem.cinema.ui.theme.Surface
@@ -56,6 +58,7 @@ fun DetailScreen(
     filename: String,
     title: String,
     folder: String,
+    lang: Lang,
 ) {
     var item by remember { mutableStateOf<MovieItem?>(null) }
 
@@ -76,7 +79,7 @@ fun DetailScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(onClick = { nav.popBackStack() }) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад", tint = TextSecondary)
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = tr(lang, "back"), tint = TextSecondary)
             }
             Text(title, color = TextMain, fontSize = 18.sp, letterSpacing = 1.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
@@ -143,17 +146,17 @@ fun DetailScreen(
             ) {
                 Icon(Icons.Default.PlayArrow, contentDescription = null)
                 Spacer(Modifier.width(8.dp))
-                Text("СМОТРЕТЬ", fontSize = 14.sp, letterSpacing = 2.sp)
+                Text(tr(lang, "watch"), fontSize = 14.sp, letterSpacing = 2.sp)
             }
 
             if (movie?.progress?.time != null && movie.progress.time > 0) {
                 Spacer(Modifier.height(10.dp))
-                Text("продолжишь с ${fmtTime(movie.progress.time)}", color = TextSecondary, fontSize = 12.sp)
+                Text("${tr(lang, "resumeAt")} ${fmtTime(movie.progress.time)}", color = TextSecondary, fontSize = 12.sp)
             }
 
             if (movie?.synopsis != null && movie.synopsis.isNotBlank()) {
                 Spacer(Modifier.height(24.dp))
-                Text("ОПИСАНИЕ", color = TextSecondary, fontSize = 12.sp, letterSpacing = 2.sp)
+                Text(tr(lang, "description"), color = TextSecondary, fontSize = 12.sp, letterSpacing = 2.sp)
                 Spacer(Modifier.height(8.dp))
                 Text(movie.synopsis, color = TextMain.copy(alpha = 0.85f), fontSize = 14.sp, lineHeight = 21.sp)
             }

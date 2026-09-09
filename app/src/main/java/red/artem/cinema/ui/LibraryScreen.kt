@@ -24,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -47,6 +48,8 @@ import androidx.navigation.NavHostController
 import coil.compose.AsyncImage
 import red.artem.cinema.data.CinemaApi
 import red.artem.cinema.data.MovieItem
+import red.artem.cinema.i18n.Lang
+import red.artem.cinema.i18n.tr
 import red.artem.cinema.ui.theme.Accent
 import red.artem.cinema.ui.theme.Bg
 import red.artem.cinema.ui.theme.Danger
@@ -61,6 +64,7 @@ fun LibraryScreen(
     api: CinemaApi,
     server: String,
     folder: String,
+    lang: Lang,
 ) {
     var items by remember { mutableStateOf<List<MovieItem>?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -69,7 +73,7 @@ fun LibraryScreen(
         try {
             items = api.movies(folder)
         } catch (e: Exception) {
-            error = e.message ?: "Ошибка загрузки"
+            error = "${tr(lang, "loadError")}: ${e.message ?: e::class.simpleName}"
         }
     }
 
@@ -102,15 +106,18 @@ fun LibraryScreen(
                     nav.popBackStack()
                 }
             }) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад", tint = TextSecondary)
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = tr(lang, "back"), tint = TextSecondary)
             }
             Column(Modifier.weight(1f)) {
                 Text(
-                    if (folder.isEmpty()) "БИБЛИОТЕКА" else folder.uppercase(),
+                    if (folder.isEmpty()) tr(lang, "library").uppercase() else folder.uppercase(),
                     color = TextMain, fontSize = 18.sp, letterSpacing = 2.sp,
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
                 Text(server.removePrefix("http://").removePrefix("https://"), color = TextSecondary, fontSize = 11.sp, maxLines = 1)
+            }
+            IconButton(onClick = { nav.navigate("settings") }) {
+                Icon(Icons.Filled.Settings, contentDescription = tr(lang, "settings"), tint = TextSecondary)
             }
         }
 
@@ -122,7 +129,7 @@ fun LibraryScreen(
                 CircularProgressIndicator(color = Accent, strokeWidth = 2.dp)
             }
             items!!.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("Библиотека пуста", color = TextSecondary)
+                Text(tr(lang, "libraryEmpty"), color = TextSecondary)
             }
             else -> LazyVerticalGrid(
                 columns = GridCells.Fixed(3),

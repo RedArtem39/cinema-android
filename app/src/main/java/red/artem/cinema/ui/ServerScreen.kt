@@ -3,6 +3,7 @@ package red.artem.cinema.ui
 import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -19,6 +20,10 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
@@ -40,6 +45,8 @@ import androidx.navigation.NavHostController
 import kotlinx.coroutines.launch
 import red.artem.cinema.data.CinemaApi
 import red.artem.cinema.data.LocalNetworkScanner
+import red.artem.cinema.i18n.Lang
+import red.artem.cinema.i18n.tr
 import red.artem.cinema.ui.theme.Accent
 import red.artem.cinema.ui.theme.Bg
 import red.artem.cinema.ui.theme.Border
@@ -50,7 +57,7 @@ import red.artem.cinema.ui.theme.TextMain
 import red.artem.cinema.ui.theme.TextSecondary
 
 @Composable
-fun ServerScreen(nav: NavHostController, ctx: Context) {
+fun ServerScreen(nav: NavHostController, ctx: Context, lang: Lang) {
     val prefs = remember { ctx.getSharedPreferences("cinema", Context.MODE_PRIVATE) }
     val savedServer = prefs.getString("server", "") ?: "http://192.168."
     var server by remember { mutableStateOf(savedServer) }
@@ -78,7 +85,7 @@ fun ServerScreen(nav: NavHostController, ctx: Context) {
                     popUpTo("server") { inclusive = true }
                 }
             } catch (e: Exception) {
-                error = "Не удалось подключиться: ${e.message ?: e::class.simpleName}"
+                error = "${tr(lang, "connectFailed")} ${e.message ?: e::class.simpleName}"
             } finally {
                 busy = false
             }
@@ -95,7 +102,7 @@ fun ServerScreen(nav: NavHostController, ctx: Context) {
                 LocalNetworkScanner.localIpv4()
             }
             if (local == null) {
-                scanError = "Не удалось определить сеть. Подключись к Wi-Fi."
+                scanError = tr(lang, "noNetwork")
                 scanning = false
                 return@launch
             }
@@ -106,7 +113,7 @@ fun ServerScreen(nav: NavHostController, ctx: Context) {
             }
             foundServers = results
             if (results.isEmpty()) {
-                scanError = "Ничего не найдено. Проверь, что сервер включён и ты в той же Wi-Fi сети."
+                scanError = tr(lang, "noServerFound")
             } else if (results.size == 1) {
                 // один сервер — подключаемся сразу
                 server = results.first()
@@ -124,16 +131,26 @@ fun ServerScreen(nav: NavHostController, ctx: Context) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
+        // шестерёнка настроек — вверху справа (как крестик в плеере)
+        Box(
+            modifier = Modifier.fillMaxWidth(),
+            contentAlignment = Alignment.CenterEnd,
+        ) {
+            IconButton(onClick = { nav.navigate("settings") }) {
+                Icon(Icons.Filled.Settings, contentDescription = tr(lang, "settings"), tint = TextSecondary)
+            }
+        }
+        Spacer(Modifier.height(20.dp))
         Text("CINEMA", color = Accent, fontSize = 34.sp, letterSpacing = 8.sp)
         Spacer(Modifier.height(8.dp))
-        Text("адрес твоего сервера", color = TextSecondary, fontSize = 13.sp)
+        Text(tr(lang, "serverHint"), color = TextSecondary, fontSize = 13.sp)
         Spacer(Modifier.height(28.dp))
 
         OutlinedTextField(
             value = server,
             onValueChange = { server = it },
             singleLine = true,
-            label = { Text("IP:порт или http://…", color = TextSecondary) },
+            label = { Text(tr(lang, "serverPlaceholder"), color = TextSecondary) },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
             colors = OutlinedTextFieldDefaults.colors(
                 focusedTextColor = TextMain,
@@ -173,7 +190,7 @@ fun ServerScreen(nav: NavHostController, ctx: Context) {
                         .height(20.dp),
                 )
             } else {
-                Text("ПОДКЛЮЧИТЬСЯ", fontSize = 14.sp, letterSpacing = 2.sp)
+                Text(tr(lang, "connect"), fontSize = 14.sp, letterSpacing = 2.sp)
             }
         }
         Spacer(Modifier.height(12.dp))
@@ -192,9 +209,9 @@ fun ServerScreen(nav: NavHostController, ctx: Context) {
                         .height(18.dp),
                 )
                 Spacer(Modifier.width(10.dp))
-                Text("СКАНИРУЮ СЕТЬ… $scanProgress/254", color = TextSecondary, fontSize = 13.sp)
+                Text("${tr(lang, "scanning")} $scanProgress/254", color = TextSecondary, fontSize = 13.sp)
             } else {
-                Text("НАЙТИ СЕРВЕР В СЕТИ", color = Accent, fontSize = 14.sp, letterSpacing = 1.sp)
+                Text(tr(lang, "findServer"), color = Accent, fontSize = 14.sp, letterSpacing = 1.sp)
             }
         }
 
@@ -207,7 +224,7 @@ fun ServerScreen(nav: NavHostController, ctx: Context) {
             Spacer(Modifier.height(10.dp))
             HorizontalDivider(color = Border, thickness = 1.dp)
             Spacer(Modifier.height(10.dp))
-            Text("НАЙДЕНО СЕРВЕРОВ: ${foundServers.size}", color = TextSecondary, fontSize = 12.sp, letterSpacing = 2.sp)
+            Text("${tr(lang, "serversFound")} ${foundServers.size}", color = TextSecondary, fontSize = 12.sp, letterSpacing = 2.sp)
             Spacer(Modifier.height(6.dp))
             LazyColumn {
                 items(foundServers) { addr ->
@@ -231,6 +248,6 @@ fun ServerScreen(nav: NavHostController, ctx: Context) {
             }
         }
         Spacer(Modifier.height(16.dp))
-        Text("Wi-Fi · порт 5000 · анонимно", color = TextSecondary.copy(alpha = 0.7f), fontSize = 12.sp)
+        Text(tr(lang, "connectHint"), color = TextSecondary.copy(alpha = 0.7f), fontSize = 12.sp)
     }
 }

@@ -8,7 +8,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.navigation.NavHostController
@@ -18,6 +21,8 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import red.artem.cinema.data.CinemaApi
+import red.artem.cinema.i18n.Lang
+import red.artem.cinema.i18n.tr
 import red.artem.cinema.ui.theme.Accent
 import red.artem.cinema.ui.theme.Bg
 import red.artem.cinema.ui.theme.Danger
@@ -42,6 +47,8 @@ fun App() {
     MaterialTheme(colorScheme = CinemaColors) {
         val ctx = androidx.compose.ui.platform.LocalContext.current
         val nav = rememberNavController()
+        val prefs = remember { ctx.getSharedPreferences("cinema", android.content.Context.MODE_PRIVATE) }
+        var lang by remember { mutableStateOf(red.artem.cinema.i18n.Lang.byCode(prefs.getString("lang", "ru"))) }
 
         NavHost(
             navController = nav,
@@ -51,7 +58,8 @@ fun App() {
                 .safeDrawingPadding()
                 .background(Bg)
         ) {
-            composable("server") { ServerScreen(nav, ctx) }
+            composable("server") { ServerScreen(nav, ctx, lang) }
+            composable("settings") { SettingsScreen(nav, ctx, lang) { lang = it } }
             composable(
                 "library?server={server}&folder={folder}",
                 arguments = listOf(
@@ -65,6 +73,7 @@ fun App() {
                     api = rememberApi(server),
                     server = server,
                     folder = backStack.arguments?.getString("folder").orEmpty(),
+                    lang = lang,
                 )
             }
             composable(
@@ -84,6 +93,7 @@ fun App() {
                     filename = backStack.arguments?.getString("filename").orEmpty(),
                     title = backStack.arguments?.getString("title").orEmpty(),
                     folder = backStack.arguments?.getString("folder").orEmpty(),
+                    lang = lang,
                 )
             }
             composable(
@@ -103,6 +113,7 @@ fun App() {
                     title = backStack.arguments?.getString("title").orEmpty(),
                     folder = backStack.arguments?.getString("folder").orEmpty(),
                     resumeMs = (backStack.arguments?.getString("resume")?.toLongOrNull() ?: 0L),
+                    lang = lang,
                     onBack = { nav.popBackStack() },
                 )
             }
