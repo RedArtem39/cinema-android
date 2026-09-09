@@ -1,0 +1,16 @@
+# Сборка
+build/
+.gradle/
+.kotlin/
+app/build/
+
+# Бинарники APK — в git не нужны, раздаём через Releases
+*.apk
+
+# Локальные настройки (пути к SDK и пр.)
+local.properties
+
+# IDE
+.idea/
+*.iml
+.vscode/
