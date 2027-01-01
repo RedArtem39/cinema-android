@@ -10,7 +10,7 @@ Android-приложение для стриминга с локального [
 ## Сборка
 
 ```bash
-gradle assembleRelease
+./gradlew assembleRelease
 # APK: app/build/outputs/apk/release/app-release.apk
 ```
 
@@ -26,6 +26,7 @@ adb install -r cinema.apk
 
 ## Версии
 
+- `v1.2` — Material 3 Expressive, надёжное сохранение таймингов (в том числе без связи), поиск и загрузка с YouTube на сервер, новый плеер
 - `v0.6.7` — мгновенный выход из плеера, фикс фонового воспроизведения, прогресс не теряется
 
 ## Лицензия

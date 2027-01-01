@@ -1,29 +1,36 @@
+@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+
 package red.artem.cinema.ui
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LinearWavyProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -33,22 +40,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.NavHostController
-import coil.compose.AsyncImage
+import kotlinx.coroutines.CancellationException
 import red.artem.cinema.data.CinemaApi
 import red.artem.cinema.data.MovieItem
 import red.artem.cinema.i18n.Lang
 import red.artem.cinema.i18n.tr
-import red.artem.cinema.ui.theme.Accent
-import red.artem.cinema.ui.theme.Bg
-import red.artem.cinema.ui.theme.Surface
-import red.artem.cinema.ui.theme.TextMain
-import red.artem.cinema.ui.theme.TextSecondary
 
 @Composable
 fun DetailScreen(
@@ -61,114 +62,111 @@ fun DetailScreen(
     lang: Lang,
 ) {
     var item by remember { mutableStateOf<MovieItem?>(null) }
-
-    LaunchedEffect(filename, api) {
-        try {
-            val list = api.movies(folder)
-            item = list.firstOrNull { it.filename == filename }
-                ?: list.firstOrNull { it.id == filename }
-        } catch (_: Exception) {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(filename, api, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            try {
+                item = api.movies(folder).firstOrNull { it.filename == filename }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // смотреть всё равно можно: точку и ошибки связи разбирает сам плеер
+            }
         }
     }
 
-    Column(modifier = Modifier.fillMaxSize().background(Bg)) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconButton(onClick = { nav.popBackStack() }) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = tr(lang, "back"), tint = TextSecondary)
-            }
-            Text(title, color = TextMain, fontSize = 18.sp, letterSpacing = 1.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
+    // Точку продолжения плеер берёт сам перед стартом, поэтому кнопку
+    // безопасно нажать и до того, как эта карточка загрузилась.
+    fun play(restart: Boolean) {
+        nav.navigate(playerRoute(server, filename, title, folder, restart)) { launchSingleTop = true }
+    }
 
+    Scaffold(
+        topBar = {
+            TopAppBar(title = {}, navigationIcon = { BackButton(lang) { nav.popBackStack() } })
+        },
+    ) { pad ->
         val movie = item
+        val progress = movie?.progress
+        val canResume = progress != null && progress.resumeSec > 0
         Column(
-            modifier = Modifier
+            Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
+                .padding(pad)
+                .padding(horizontal = 16.dp),
         ) {
-            // Постер
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(340.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(Surface),
-                contentAlignment = Alignment.Center,
-            ) {
-                if (movie != null && movie.poster.startsWith("http")) {
-                    AsyncImage(
-                        model = coil.request.ImageRequest.Builder(androidx.compose.ui.platform.LocalContext.current)
-                            .data(movie.poster)
-                            .crossfade(true)
-                            .size(800)
-                            .build(),
-                        contentDescription = movie.title,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                } else {
-                    Icon(Icons.Default.PlayArrow, contentDescription = null, tint = Accent.copy(alpha = 0.35f), modifier = Modifier.size(64.dp))
+            Poster(
+                movie,
+                Modifier.fillMaxWidth().height(340.dp).clip(MaterialTheme.shapes.extraExtraLarge),
+                iconSize = 128.dp,
+            )
+            Spacer(Modifier.height(24.dp))
+            Text(title, style = MaterialTheme.typography.headlineMediumEmphasized)
+            if (!movie?.uploader.isNullOrBlank()) {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    movie.uploader,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            if (progress != null && canResume) {
+                Spacer(Modifier.height(20.dp))
+                LinearWavyProgressIndicator(
+                    progress = { progress.fraction },
+                    waveSpeed = 0.dp,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row(Modifier.fillMaxWidth().padding(top = 8.dp), Arrangement.SpaceBetween) {
+                    val style = MaterialTheme.typography.labelLarge
+                    val color = MaterialTheme.colorScheme.onSurfaceVariant
+                    Text(fmtTime(progress.time), style = style, color = color)
+                    Text("${tr(lang, "left")} ${fmtTime(progress.duration - progress.time)}", style = style, color = color)
                 }
             }
             Spacer(Modifier.height(20.dp))
 
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(title, color = TextMain, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-            }
-            if (movie?.uploader != null && movie.uploader.isNotBlank()) {
-                Spacer(Modifier.height(6.dp))
-                Text(movie.uploader, color = TextSecondary, fontSize = 13.sp)
-            }
-
-            Spacer(Modifier.height(20.dp))
-
-            Button(
-                onClick = {
-                    val resume = movie?.progress?.time?.times(1000)?.toLong() ?: 0L
-                    nav.navigate(
-                        "player?server=${CinemaApi.enc(server)}" +
-                            "&filename=${CinemaApi.enc(filename)}" +
-                            "&title=${CinemaApi.enc(title)}" +
-                            "&folder=${CinemaApi.enc(folder)}" +
-                            "&resume=$resume"
+            val h = ButtonDefaults.MediumContainerHeight
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Button(
+                    onClick = { play(restart = false) },
+                    shapes = ButtonDefaults.shapesFor(h),
+                    contentPadding = ButtonDefaults.contentPaddingFor(h),
+                    modifier = Modifier.weight(1f).heightIn(min = h),
+                ) {
+                    Icon(Icons.Rounded.PlayArrow, null, Modifier.size(ButtonDefaults.iconSizeFor(h)))
+                    Spacer(Modifier.width(ButtonDefaults.iconSpacingFor(h)))
+                    Text(
+                        tr(lang, if (canResume) "resume" else "watch"),
+                        style = ButtonDefaults.textStyleFor(h),
+                        maxLines = 1,
                     )
-                },
-                colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Bg),
-                shape = RoundedCornerShape(10.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp),
-            ) {
-                Icon(Icons.Default.PlayArrow, contentDescription = null)
-                Spacer(Modifier.width(8.dp))
-                Text(tr(lang, "watch"), fontSize = 14.sp, letterSpacing = 2.sp)
+                }
+                if (canResume) {
+                    FilledTonalIconButton(
+                        onClick = { play(restart = true) },
+                        shapes = IconButtonDefaults.shapes(),
+                        modifier = Modifier.size(h),
+                    ) { Icon(Icons.Rounded.Replay, tr(lang, "fromStart")) }
+                }
             }
 
-            if (movie?.progress?.time != null && movie.progress.time > 0) {
-                Spacer(Modifier.height(10.dp))
-                Text("${tr(lang, "resumeAt")} ${fmtTime(movie.progress.time)}", color = TextSecondary, fontSize = 12.sp)
-            }
-
-            if (movie?.synopsis != null && movie.synopsis.isNotBlank()) {
+            if (!movie?.synopsis.isNullOrBlank()) {
                 Spacer(Modifier.height(24.dp))
-                Text(tr(lang, "description"), color = TextSecondary, fontSize = 12.sp, letterSpacing = 2.sp)
-                Spacer(Modifier.height(8.dp))
-                Text(movie.synopsis, color = TextMain.copy(alpha = 0.85f), fontSize = 14.sp, lineHeight = 21.sp)
+                Surface(
+                    shape = MaterialTheme.shapes.extraLarge,
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(Modifier.padding(20.dp)) {
+                        SectionTitle(tr(lang, "description"))
+                        Text(movie.synopsis, style = MaterialTheme.typography.bodyLarge)
+                    }
+                }
             }
-            Spacer(Modifier.height(30.dp))
+            Spacer(Modifier.height(32.dp))
         }
     }
-}
-
-private fun fmtTime(sec: Double): String {
-    val s = sec.toLong()
-    val h = s / 3600
-    val m = (s % 3600) / 60
-    val sec2 = s % 60
-    return if (h > 0) "%d:%02d:%02d".format(h, m, sec2) else "%d:%02d".format(m, sec2)
 }

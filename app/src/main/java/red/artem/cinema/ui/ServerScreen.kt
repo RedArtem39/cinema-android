@@ -1,33 +1,52 @@
+@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
+
 package red.artem.cinema.ui
 
 import android.content.Context
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Dns
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.WifiFind
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.MaterialShapes
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -37,29 +56,24 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.navigation.NavHostController
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import red.artem.cinema.data.CinemaApi
 import red.artem.cinema.data.LocalNetworkScanner
 import red.artem.cinema.i18n.Lang
 import red.artem.cinema.i18n.tr
-import red.artem.cinema.ui.theme.Accent
-import red.artem.cinema.ui.theme.Bg
-import red.artem.cinema.ui.theme.Border
-import red.artem.cinema.ui.theme.Danger
-import red.artem.cinema.ui.theme.Surface
-import red.artem.cinema.ui.theme.SurfaceHi
-import red.artem.cinema.ui.theme.TextMain
-import red.artem.cinema.ui.theme.TextSecondary
 
 @Composable
 fun ServerScreen(nav: NavHostController, ctx: Context, lang: Lang) {
     val prefs = remember { ctx.getSharedPreferences("cinema", Context.MODE_PRIVATE) }
-    val savedServer = prefs.getString("server", "") ?: "http://192.168."
+    val savedServer = prefs.getString("server", "").orEmpty()
     var server by remember { mutableStateOf(savedServer) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -78,14 +92,14 @@ fun ServerScreen(nav: NavHostController, ctx: Context, lang: Lang) {
         scope.launch {
             try {
                 val api = CinemaApi(url)
-                val items = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { api.movies() }
+                val items = withContext(Dispatchers.IO) { api.movies() }
                 items.size // сервер жив — пускаем даже если библиотека пустая
                 prefs.edit().putString("server", url).apply()
                 nav.navigate("library?server=${CinemaApi.enc(url)}") {
                     popUpTo("server") { inclusive = true }
                 }
             } catch (e: Exception) {
-                error = "${tr(lang, "connectFailed")} ${e.message ?: e::class.simpleName}"
+                error = "${tr(lang, "connectFailed")}: ${e.message ?: e::class.simpleName}"
             } finally {
                 busy = false
             }
@@ -98,7 +112,7 @@ fun ServerScreen(nav: NavHostController, ctx: Context, lang: Lang) {
         scanError = null
         foundServers = emptyList()
         scope.launch {
-            val local = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val local = withContext(Dispatchers.IO) {
                 LocalNetworkScanner.localIpv4()
             }
             if (local == null) {
@@ -106,7 +120,7 @@ fun ServerScreen(nav: NavHostController, ctx: Context, lang: Lang) {
                 scanning = false
                 return@launch
             }
-            val results = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val results = withContext(Dispatchers.IO) {
                 LocalNetworkScanner.scan(
                     onProgress = { c, _ -> scanProgress = c }
                 )
@@ -123,131 +137,120 @@ fun ServerScreen(nav: NavHostController, ctx: Context, lang: Lang) {
         }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Bg)
-            .padding(28.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        // шестерёнка настроек — вверху справа (как крестик в плеере)
-        Box(
-            modifier = Modifier.fillMaxWidth(),
-            contentAlignment = Alignment.CenterEnd,
+    val h = ButtonDefaults.MediumContainerHeight
+    Box(Modifier.fillMaxSize().safeDrawingPadding()) {
+        Column(
+            Modifier
+                .align(Alignment.Center)
+                .widthIn(max = 480.dp)
+                .verticalScroll(rememberScrollState())
+                .padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            IconButton(onClick = { nav.navigate("settings") }) {
-                Icon(Icons.Filled.Settings, contentDescription = tr(lang, "settings"), tint = TextSecondary)
+            Logo()
+            Spacer(Modifier.height(24.dp))
+            Text("Cinema", style = MaterialTheme.typography.displayMediumEmphasized)
+            Text(
+                tr(lang, "serverHint"),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.height(32.dp))
+
+            OutlinedTextField(
+                value = server,
+                onValueChange = { server = it; error = null },
+                singleLine = true,
+                isError = error != null,
+                label = { Text(tr(lang, "serverPlaceholder")) },
+                placeholder = { Text("192.168.0.10:5000") },
+                supportingText = error?.let { { Text(it) } },
+                leadingIcon = { Icon(Icons.Rounded.Dns, null) },
+                shape = MaterialTheme.shapes.largeIncreased,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
+                keyboardActions = KeyboardActions(onGo = { connect() }),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Spacer(Modifier.height(16.dp))
+
+            Button(
+                onClick = ::connect,
+                enabled = !busy && server.isNotBlank(),
+                shapes = ButtonDefaults.shapesFor(h),
+                contentPadding = ButtonDefaults.contentPaddingFor(h),
+                modifier = Modifier.fillMaxWidth().heightIn(min = h),
+            ) {
+                if (busy) LoadingIndicator(Modifier.size(28.dp))
+                else Text(tr(lang, "connect"), style = ButtonDefaults.textStyleFor(h))
             }
-        }
-        Spacer(Modifier.height(20.dp))
-        Text("CINEMA", color = Accent, fontSize = 34.sp, letterSpacing = 8.sp)
-        Spacer(Modifier.height(8.dp))
-        Text(tr(lang, "serverHint"), color = TextSecondary, fontSize = 13.sp)
-        Spacer(Modifier.height(28.dp))
-
-        OutlinedTextField(
-            value = server,
-            onValueChange = { server = it },
-            singleLine = true,
-            label = { Text(tr(lang, "serverPlaceholder"), color = TextSecondary) },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedTextColor = TextMain,
-                unfocusedTextColor = TextMain,
-                focusedBorderColor = Accent,
-                unfocusedBorderColor = TextSecondary.copy(alpha = 0.4f),
-                focusedContainerColor = Surface,
-                unfocusedContainerColor = Surface,
-            ),
-            modifier = Modifier.fillMaxWidth(),
-        )
-        Spacer(Modifier.height(16.dp))
-
-        if (error != null) {
-            Text(error.orEmpty(), color = Danger, fontSize = 13.sp)
-            Spacer(Modifier.height(12.dp))
-        }
-
-        Button(
-            onClick = ::connect,
-            enabled = !busy,
-            colors = ButtonDefaults.buttonColors(
-                containerColor = Accent,
-                contentColor = Bg,
-            ),
-            shape = RoundedCornerShape(10.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(50.dp),
-        ) {
-            if (busy) {
-                CircularProgressIndicator(
-                    color = Bg,
-                    strokeWidth = 2.dp,
-                    modifier = Modifier
-                        .width(20.dp)
-                        .height(20.dp),
+            Spacer(Modifier.height(8.dp))
+            FilledTonalButton(
+                onClick = ::startScan,
+                enabled = !scanning && !busy,
+                shapes = ButtonDefaults.shapesFor(h),
+                contentPadding = ButtonDefaults.contentPaddingFor(h),
+                modifier = Modifier.fillMaxWidth().heightIn(min = h),
+            ) {
+                if (scanning) LoadingIndicator(Modifier.size(28.dp))
+                else Icon(Icons.Rounded.WifiFind, null, Modifier.size(ButtonDefaults.iconSizeFor(h)))
+                Spacer(Modifier.width(ButtonDefaults.iconSpacingFor(h)))
+                Text(
+                    if (scanning) "${tr(lang, "scanning")} $scanProgress/254" else tr(lang, "findServer"),
+                    style = ButtonDefaults.textStyleFor(h),
                 )
-            } else {
-                Text(tr(lang, "connect"), fontSize = 14.sp, letterSpacing = 2.sp)
             }
-        }
-        Spacer(Modifier.height(12.dp))
 
-        TextButton(
-            onClick = ::startScan,
-            enabled = !scanning && !busy,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            if (scanning) {
-                CircularProgressIndicator(
-                    color = Accent,
-                    strokeWidth = 2.dp,
-                    modifier = Modifier
-                        .width(18.dp)
-                        .height(18.dp),
+            AnimatedVisibility(scanError != null) {
+                Text(
+                    scanError.orEmpty(),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(top = 16.dp),
                 )
-                Spacer(Modifier.width(10.dp))
-                Text("${tr(lang, "scanning")} $scanProgress/254", color = TextSecondary, fontSize = 13.sp)
-            } else {
-                Text(tr(lang, "findServer"), color = Accent, fontSize = 14.sp, letterSpacing = 1.sp)
             }
-        }
-
-        if (scanError != null) {
-            Spacer(Modifier.height(6.dp))
-            Text(scanError.orEmpty(), color = TextSecondary, fontSize = 12.sp)
-        }
-
-        if (foundServers.size > 1) {
-            Spacer(Modifier.height(10.dp))
-            HorizontalDivider(color = Border, thickness = 1.dp)
-            Spacer(Modifier.height(10.dp))
-            Text("${tr(lang, "serversFound")} ${foundServers.size}", color = TextSecondary, fontSize = 12.sp, letterSpacing = 2.sp)
-            Spacer(Modifier.height(6.dp))
-            LazyColumn {
-                items(foundServers) { addr ->
-                    Button(
-                        onClick = {
-                            server = addr
-                            connect()
-                        },
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = Surface,
-                            contentColor = TextMain,
-                        ),
-                        shape = RoundedCornerShape(8.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 3.dp),
-                    ) {
-                        Text(addr.removePrefix("http://"), fontSize = 13.sp, fontWeight = FontWeight.Medium)
+            if (foundServers.size > 1) {
+                SectionTitle(tr(lang, "serversFound"), Modifier.fillMaxWidth().padding(top = 24.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
+                    foundServers.forEachIndexed { i, addr ->
+                        SegmentedListItem(
+                            onClick = { server = addr; connect() },
+                            shapes = ListItemDefaults.segmentedShapes(i, foundServers.size),
+                            leadingContent = { Icon(Icons.Rounded.Dns, null) },
+                        ) { Text(addr.removePrefix("http://")) }
                     }
                 }
             }
         }
-        Spacer(Modifier.height(16.dp))
-        Text(tr(lang, "connectHint"), color = TextSecondary.copy(alpha = 0.7f), fontSize = 12.sp)
+        IconButton(
+            onClick = { nav.navigate("settings") },
+            shapes = IconButtonDefaults.shapes(),
+            modifier = Modifier.align(Alignment.TopEnd).padding(8.dp),
+        ) { Icon(Icons.Rounded.Settings, tr(lang, "settings")) }
+    }
+}
+
+/** Медленно вращающаяся «печенька» — катушка плёнки. */
+@Composable
+private fun Logo() {
+    val angle by rememberInfiniteTransition(label = "logo").animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(tween(24_000, easing = LinearEasing)),
+        label = "angle",
+    )
+    Box(contentAlignment = Alignment.Center) {
+        Box(
+            Modifier
+                .size(136.dp)
+                .graphicsLayer { rotationZ = angle }
+                .background(MaterialTheme.colorScheme.primaryContainer, MaterialShapes.Cookie9Sided.toShape()),
+        )
+        Icon(
+            Icons.Rounded.PlayArrow, null,
+            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+            modifier = Modifier.size(64.dp),
+        )
     }
 }

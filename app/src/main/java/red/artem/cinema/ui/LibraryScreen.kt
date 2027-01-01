@@ -1,62 +1,73 @@
+@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+
 package red.artem.cinema.ui
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.background
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.List
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.VideoLibrary
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LargeFlexibleTopAppBar
+import androidx.compose.material3.LinearWavyProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.carousel.HorizontalMultiBrowseCarousel
+import androidx.compose.material3.carousel.rememberCarouselState
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.NavHostController
-import coil.compose.AsyncImage
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 import red.artem.cinema.data.CinemaApi
 import red.artem.cinema.data.MovieItem
 import red.artem.cinema.i18n.Lang
 import red.artem.cinema.i18n.tr
-import red.artem.cinema.ui.theme.Accent
-import red.artem.cinema.ui.theme.Bg
-import red.artem.cinema.ui.theme.Danger
-import red.artem.cinema.ui.theme.Surface
-import red.artem.cinema.ui.theme.SurfaceHi
-import red.artem.cinema.ui.theme.TextMain
-import red.artem.cinema.ui.theme.TextSecondary
+
+private const val CONTINUE_LIMIT = 10
 
 @Composable
 fun LibraryScreen(
@@ -68,160 +79,220 @@ fun LibraryScreen(
 ) {
     var items by remember { mutableStateOf<List<MovieItem>?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
+    var refreshing by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
 
-    LaunchedEffect(folder, api) {
+    suspend fun load() {
         try {
             items = api.movies(folder)
+            error = null
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
-            error = "${tr(lang, "loadError")}: ${e.message ?: e::class.simpleName}"
+            error = e.message ?: e::class.simpleName
         }
     }
 
-    // системный back: в папке — назад, в корне — на экран сервера
-    BackHandler {
+    // перечитываем при каждом возвращении на экран: пока нас не было, могли смотреть с другого устройства
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(api, folder, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { load() }
+    }
+
+    // в папке — назад, в корне — на экран сервера
+    fun goBack() {
         if (folder.isEmpty()) {
             nav.navigate("server") {
-                popUpTo(nav.graph.findStartDestination().id) { inclusive = true }
+                popUpTo(nav.graph.id) { inclusive = true }
             }
         } else {
             nav.popBackStack()
         }
     }
+    BackHandler { goBack() }
 
-    Column(modifier = Modifier.fillMaxSize().background(Bg)) {
-        // Шапка
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconButton(onClick = {
-                if (folder.isEmpty()) {
-                    // корень библиотеки: возвращаемся на экран сервера (он был выпилен из стека при коннекте)
-                    nav.navigate("server") {
-                        popUpTo(nav.graph.findStartDestination().id) { inclusive = true }
+    fun open(item: MovieItem) {
+        val path = if (folder.isEmpty()) item.filename else "$folder/${item.filename}"
+        nav.navigate(
+            if (item.type == "folder") libraryRoute(server, path)
+            else detailRoute(server, item.filename, item.title, folder)
+        ) { launchSingleTop = item.type != "folder" }
+    }
+
+    val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    Scaffold(
+        modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
+        topBar = {
+            LargeFlexibleTopAppBar(
+                title = {
+                    Text(
+                        if (folder.isEmpty()) tr(lang, "library") else folder.substringAfterLast('/'),
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                },
+                subtitle = { Text(server.substringAfter("://"), maxLines = 1) },
+                navigationIcon = { BackButton(lang, ::goBack) },
+                actions = {
+                    IconButton(onClick = { nav.navigate(searchRoute(server)) }, shapes = IconButtonDefaults.shapes()) {
+                        Icon(Icons.Rounded.Search, tr(lang, "search"))
                     }
-                } else {
-                    nav.popBackStack()
+                    IconButton(onClick = { nav.navigate("settings") }, shapes = IconButtonDefaults.shapes()) {
+                        Icon(Icons.Rounded.Settings, tr(lang, "settings"))
+                    }
+                },
+                scrollBehavior = scroll,
+            )
+        },
+    ) { pad ->
+        val list = items
+        val refreshState = rememberPullToRefreshState()
+        PullToRefreshBox(
+            isRefreshing = refreshing,
+            onRefresh = {
+                scope.launch {
+                    refreshing = true
+                    load()
+                    refreshing = false
                 }
-            }) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = tr(lang, "back"), tint = TextSecondary)
-            }
-            Column(Modifier.weight(1f)) {
-                Text(
-                    if (folder.isEmpty()) tr(lang, "library").uppercase() else folder.uppercase(),
-                    color = TextMain, fontSize = 18.sp, letterSpacing = 2.sp,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+            },
+            state = refreshState,
+            indicator = {
+                PullToRefreshDefaults.LoadingIndicator(
+                    state = refreshState,
+                    isRefreshing = refreshing,
+                    modifier = Modifier.align(Alignment.TopCenter),
                 )
-                Text(server.removePrefix("http://").removePrefix("https://"), color = TextSecondary, fontSize = 11.sp, maxLines = 1)
-            }
-            IconButton(onClick = { nav.navigate("settings") }) {
-                Icon(Icons.Filled.Settings, contentDescription = tr(lang, "settings"), tint = TextSecondary)
-            }
-        }
-
-        when {
-            error != null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text(error.orEmpty(), color = Danger, fontSize = 14.sp)
-            }
-            items == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(color = Accent, strokeWidth = 2.dp)
-            }
-            items!!.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text(tr(lang, "libraryEmpty"), color = TextSecondary)
-            }
-            else -> LazyVerticalGrid(
-                columns = GridCells.Fixed(3),
-                contentPadding = PaddingValues(10.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-                modifier = Modifier.fillMaxSize(),
-            ) {
-                items(items.orEmpty(), key = { it.id }) { item ->
-                    LibraryCard(item, api) {
-                        if (item.type == "folder") {
-                            nav.navigate("library?server=${CinemaApi.enc(server)}&folder=${CinemaApi.enc(item.filename)}")
-                        } else {
-                            nav.navigate(
-                                "detail?server=${CinemaApi.enc(server)}" +
-                                    "&filename=${CinemaApi.enc(item.filename)}" +
-                                    "&title=${CinemaApi.enc(item.title)}" +
-                                    "&folder=${CinemaApi.enc(folder)}"
-                            )
-                        }
-                    }
+            },
+            modifier = Modifier.fillMaxSize().padding(top = pad.calculateTopPadding()),
+        ) {
+            when {
+                list == null && error != null -> MessagePane(
+                    Icons.Rounded.CloudOff, tr(lang, "loadError"), error, tr(lang, "retry"),
+                ) {
+                    error = null
+                    scope.launch { load() }
                 }
+                list == null -> LoadingPane()
+                list.isEmpty() -> MessagePane(Icons.Rounded.VideoLibrary, tr(lang, "libraryEmpty"))
+                else -> LibraryGrid(list, lang, pad.calculateBottomPadding().value, ::open)
             }
         }
     }
 }
 
 @Composable
-fun LibraryCard(item: MovieItem, api: CinemaApi, onClick: () -> Unit) {
-    Column(
-        modifier = Modifier
-            .clip(RoundedCornerShape(10.dp))
-            .clickable(onClick = onClick),
+private fun LibraryGrid(list: List<MovieItem>, lang: Lang, bottomDp: Float, onOpen: (MovieItem) -> Unit) {
+    val unfinished = remember(list) {
+        list.filter { it.progress?.started == true && !it.progress.finished }
+            .sortedByDescending { it.progress?.updatedAt ?: 0L }
+            .take(CONTINUE_LIMIT)
+    }
+    LazyVerticalGrid(
+        columns = GridCells.Adaptive(152.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp + bottomDp.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier.fillMaxSize(),
     ) {
+        if (unfinished.isNotEmpty()) {
+            item(key = "#continue", span = { GridItemSpan(maxLineSpan) }) {
+                Column {
+                    SectionTitle(tr(lang, "continueWatching"))
+                    ContinueCarousel(unfinished, lang, onOpen)
+                    SectionTitle(tr(lang, "allItems"), Modifier.padding(top = 24.dp))
+                }
+            }
+        }
+        items(list, key = { "${it.type}/${it.id}" }) { item -> LibraryCard(item, lang) { onOpen(item) } }
+    }
+}
+
+@Composable
+private fun ContinueCarousel(items: List<MovieItem>, lang: Lang, onOpen: (MovieItem) -> Unit) {
+    HorizontalMultiBrowseCarousel(
+        state = rememberCarouselState { items.size },
+        preferredItemWidth = 260.dp,
+        itemSpacing = 8.dp,
+        contentPadding = PaddingValues(0.dp),
+        modifier = Modifier.fillMaxWidth().height(200.dp),
+    ) { i ->
+        val item = items.getOrNull(i) ?: return@HorizontalMultiBrowseCarousel
+        val progress = item.progress ?: return@HorizontalMultiBrowseCarousel
         Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(2f / 3f)
-                .clip(RoundedCornerShape(10.dp))
-                .background(Surface),
-            contentAlignment = Alignment.Center,
+            Modifier
+                .fillMaxSize()
+                .maskClip(MaterialTheme.shapes.extraLarge)
+                .clickable { onOpen(item) },
         ) {
-            if (item.type == "folder") {
-                Icon(
-                    Icons.AutoMirrored.Filled.List, contentDescription = null,
-                    tint = TextSecondary, modifier = Modifier.size(36.dp),
+            Poster(item, Modifier.fillMaxSize())
+            Column(
+                Modifier
+                    .align(Alignment.BottomStart)
+                    .fillMaxWidth()
+                    .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.8f))))
+                    // сжатая карточка показывает середину — сдвигаем текст к её видимому краю
+                    .graphicsLayer { translationX = carouselItemDrawInfo.maskRect.left }
+                    .padding(start = 16.dp, end = 16.dp, top = 40.dp, bottom = 16.dp),
+            ) {
+                Text(
+                    item.title,
+                    color = Color.White,
+                    style = MaterialTheme.typography.titleMediumEmphasized,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
-            } else if (item.poster.startsWith("http")) {
-                AsyncImage(
-                    model = coil.request.ImageRequest.Builder(androidx.compose.ui.platform.LocalContext.current)
-                        .data(item.poster)
-                        .crossfade(true)
-                        .size(512)
-                        .build(),
-                    contentDescription = item.title,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
+                Text(
+                    "${tr(lang, "left")} ${fmtTime(progress.duration - progress.time)}",
+                    color = Color.White.copy(alpha = 0.8f),
+                    style = MaterialTheme.typography.labelMedium,
+                    maxLines = 1,
                 )
-            } else {
-                Icon(
-                    Icons.Default.PlayArrow, contentDescription = null,
-                    tint = Accent.copy(alpha = 0.35f), modifier = Modifier.size(44.dp),
+                LinearWavyProgressIndicator(
+                    progress = { progress.fraction },
+                    color = lightPrimary(),
+                    trackColor = Color.White.copy(alpha = 0.3f),
+                    waveSpeed = 0.dp, // форма волны без вечной анимации
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                 )
             }
+        }
+    }
+}
 
-            // прогресс
+@Composable
+private fun LibraryCard(item: MovieItem, lang: Lang, onClick: () -> Unit) {
+    Card(
+        onClick = onClick,
+        shape = MaterialTheme.shapes.extraLarge,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+    ) {
+        Poster(item, Modifier.fillMaxWidth().aspectRatio(1f).padding(6.dp).clipLarge())
+        Column(Modifier.padding(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 14.dp)) {
+            Text(
+                item.title,
+                style = MaterialTheme.typography.titleSmallEmphasized,
+                minLines = 2,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            // место под прогресс есть всегда, чтобы карточки в ряду были одной высоты
             val p = item.progress
-            if (item.type == "video" && p != null && p.duration > 0 && p.time > 0) {
-                val frac = (p.time / p.duration).toFloat().coerceIn(0f, 1f)
-                Box(
-                    Modifier
-                        .align(Alignment.BottomCenter)
-                        .fillMaxWidth()
-                        .height(3.dp)
-                        .background(Color.Black.copy(alpha = 0.6f))
-                ) {
-                    Box(
-                        Modifier
-                            .fillMaxWidth(frac)
-                            .height(3.dp)
-                            .background(Accent)
+            Box(Modifier.fillMaxWidth().height(24.dp), contentAlignment = Alignment.BottomStart) {
+                when {
+                    p == null || !p.started -> Unit
+                    p.finished -> Text(
+                        tr(lang, "watched"),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    // без волны: десятки бегущих волн в сетке отвлекают и тратят батарею
+                    else -> LinearWavyProgressIndicator(
+                        progress = { p.fraction },
+                        amplitude = { 0f },
+                        modifier = Modifier.fillMaxWidth(),
                     )
                 }
             }
         }
-        Spacer(Modifier.height(6.dp))
-        Text(
-            item.title,
-            color = TextMain,
-            fontSize = 12.sp,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
     }
 }
